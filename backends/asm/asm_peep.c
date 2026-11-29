@@ -1279,7 +1279,8 @@ static int FixupShlShrAndImm(int arg, IRList *irl, IR *ir0)
     ir2 = NextIR(ir1);  // and this is the AND
     signx_width = ir0->src->val & 0x1f;
     and_pat = (unsigned)ir2->src->val;
-    signx_pat = (1U<<(signx_width)) - 1;
+    // the bits shl x, #N; sar x, #N leave as they were: the low 32-N
+    signx_pat = 0xFFFFFFFFU >> signx_width;
     if ( (and_pat & signx_pat) == and_pat ) {
         // we can delete the shl and shr
         DeleteIR(irl, ir1);
@@ -1298,7 +1299,8 @@ static int FixupShrAndImm(int arg, IRList *irl, IR *ir0)
     ir1 = NextIR(ir0);  // and this is the AND
     signx_width = ir0->src->val & 0x1f;
     and_pat = (unsigned)ir1->src->val;
-    signx_pat = (1U<<(31 - signx_width)) - 1;
+    // the bits shr x, #N can leave set: the low 32-N
+    signx_pat = 0xFFFFFFFFU >> signx_width;
     if ( (and_pat & signx_pat) == signx_pat ) {
         // we can delete the and
         DeleteIR(irl, ir1);
