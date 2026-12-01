@@ -1,5 +1,6 @@
 Version 7.8.1
--
+- Fixed another CORDIC re-organization bug (thanks to Jan Mercl)
+- New experimental optimization for multi-register values (thanks Jan!)
 
 Version 7.8.0
 - Added Spin `%self` keyword
