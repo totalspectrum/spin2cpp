@@ -509,6 +509,14 @@ AddInitializers(AST *seq, AST *ident, AST *expr, AST *basetype)
     if (!expr) return seq;
     AstReportAs(expr, &saveinfo);
 
+    if (IsArrayType(basetype) && expr->kind != AST_EXPRLIST && expr->kind != AST_STRINGPTR) {
+        // a single value for an array, its braces elided ({0} for a struct
+        // leading with an array) or the 0 given a member past the end of the
+        // list, initializes the first element and zeroes the rest; assigned
+        // to the whole array it would set only the first element
+        expr = NewAST(AST_EXPRLIST, expr, NULL);
+    }
+
     if (TypeGoesOnStack(basetype)) {
         if (AllZeros(expr)) {
             params = NewAST(AST_EXPRLIST,
