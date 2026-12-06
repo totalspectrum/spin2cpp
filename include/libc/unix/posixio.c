@@ -294,10 +294,16 @@ int close(int fd)
 
 ssize_t _vfswrite(vfs_file_t *f, const void *vbuf, size_t count)
 {
+#ifdef _DEBUG
+    __builtin_printf("_vfswrite(%x, %x, %d)\n", f, vbuf, count);
+#endif
     ssize_t r;
     putcfunc_t tx;
     const unsigned char *buf = (const unsigned char *)vbuf;
     if (! (f->state & _VFS_STATE_WROK) ) {
+#ifdef _DEBUG
+        __builtin_printf("_vfswrite EACCES1\n");
+#endif
         return _seterror(EACCES);
     }
     if (f->state & _VFS_STATE_APPEND) {
@@ -310,19 +316,34 @@ ssize_t _vfswrite(vfs_file_t *f, const void *vbuf, size_t count)
         r = (*f->write)(f, vbuf, count);
         if (r < 0) {
             f->state |= _VFS_STATE_ERR;
+#ifdef _DEBUG
+            __builtin_printf("_vfswrite ERROR %d\n", f->state);
+#endif
             return _seterror(r);
         }
+#ifdef _DEBUG
+        __builtin_printf("_vfswrite ret %d\n", r);
+#endif
         return r;
     }
     tx = f->putcf;
     if (!tx) {
+#ifdef _DEBUG
+        __builtin_printf("_vfswrite EACCES2\n");
+#endif
         return _seterror(EACCES);
     }
     r = 0;
+#ifdef _DEBUG
+    __builtin_printf("looping\n");
+#endif
     while (count > 0) {
         r += (*tx)(*buf++, f);
         --count;
     }
+#ifdef _DEBUG
+    __builtin_printf("_vfswrite ret %d\n", r);
+#endif
     return r;
 }
 
