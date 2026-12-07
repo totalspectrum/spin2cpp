@@ -1,6 +1,8 @@
 Version 7.8.1
 - Fixed another CORDIC re-organization bug (thanks to Jan Mercl)
+- Several other bug fixes from Jan
 - New experimental optimization for multi-register values (thanks Jan!)
+- New `loop-rep` optimization to disable use of REP instruction
 
 Version 7.8.0
 - Added Spin `%self` keyword
