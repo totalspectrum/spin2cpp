@@ -3719,8 +3719,10 @@ OffsetMemory(IRList *irl, Operand *base, Operand *offset, AST *type, AST *linenu
     if (!IsMemRef(base) && IsCogMem(base)) {
         Operand *addr;
         long offval = offset->val;
+        int subreg = 0;
 
         if (base->kind == REG_SUBREG) {
+            subreg = base->val;
             offval += base->val * LONG_SIZE;
             base = (Operand *)base->name;
         }
@@ -3745,6 +3747,11 @@ OffsetMemory(IRList *irl, Operand *base, Operand *offset, AST *type, AST *linenu
             addr = NewOperand(IMM_COG_LABEL, base->name, 0);
             temp = NewFunctionTempRegister();
             EmitMove(irl, temp, addr, linenum);
+            if (subreg) {
+                // a member of a struct held in registers: its own longs
+                // come after the struct's first
+                EmitOp2(irl, OPC_ADD, temp, NewImmediate(subreg));
+            }
             base = CogMemRef(temp, 0);
             // this will interfere with inlining the function
             //printf("prevent inlining of %s\n", curfunc->name);
@@ -3800,7 +3807,9 @@ ApplyArrayIndex(IRList *irl, Operand *base, Operand *offset, int siz)
     if (!IsMemRef(base) && IsCogMem(base)) {
         Operand *addr;
         long offval = offset->val * siz;
+        int subreg = 0;
         if (base->kind == REG_SUBREG) {
+            subreg = base->val;
             offval += base->val * LONG_SIZE;
             base = (Operand *)base->name;
         }
@@ -3825,6 +3834,11 @@ ApplyArrayIndex(IRList *irl, Operand *base, Operand *offset, int siz)
             addr = NewOperand(IMM_COG_LABEL, base->name, 0);
             temp = NewFunctionTempRegister();
             EmitMove(irl, temp, addr, linenum);
+            if (subreg) {
+                // a member of a struct held in registers: its own longs
+                // come after the struct's first
+                EmitOp2(irl, OPC_ADD, temp, NewImmediate(subreg));
+            }
             base = CogMemRef(temp, 0);
             // this will interfere with inlining the function
             //printf("prevent inlining of %s\n", curfunc->name);
