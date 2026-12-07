@@ -4494,7 +4494,9 @@ OptimizeP2(IRList *irl)
                 changed = 1;
             }
         }
-        if ( (opc == OPC_DJNZ || opc == OPC_JUMP) && ir->cond == COND_TRUE && !InstrIsVolatile(ir)) {
+        if ( (opc == OPC_DJNZ || opc == OPC_JUMP) &&
+             ir->cond == COND_TRUE && !InstrIsVolatile(ir) &&
+             (curfunc->optimize_flags & OPT_LOOP_REP) != 0 ) {
             // see if we can change the loop to use "repeat"
             Operand *var;
             Operand *dst;

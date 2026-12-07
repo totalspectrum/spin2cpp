@@ -197,10 +197,11 @@ extern int gl_optimize_flags; /* flags for optimization */
 #define OPT_FASTASM             0x02000000  /* optimize inline assembly invocation */
 #define OPT_PEEK_ARGS           0x04000000  /* peek into functions to see if arg registers can be reused */
 #define OPT_INLINE_PUSHREGS     0x08000000  /* save/restore registers inline in hub functions (P2) */
+#define OPT_LOOP_REP            0x10000000  /* use REP for inner loops */
 #define OPT_EXPERIMENTAL        0x80000000  /* gate new or experimental optimizations */
 #define OPT_FLAGS_ALL           0xffffffff
 
-#define OPT_ASM_BASIC  (OPT_BASIC_REGS|OPT_BRANCHES|OPT_PEEPHOLE|OPT_CONST_PROPAGATE|OPT_REMOVE_FEATURES|OPT_MAKE_MACROS|OPT_FASTASM)
+#define OPT_ASM_BASIC  (OPT_BASIC_REGS|OPT_BRANCHES|OPT_PEEPHOLE|OPT_CONST_PROPAGATE|OPT_REMOVE_FEATURES|OPT_MAKE_MACROS|OPT_FASTASM|OPT_LOOP_REP)
 
 // minimal optimization (-O0)
 // in practice much of the compiler assumes unused functions are removed

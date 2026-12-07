@@ -533,6 +533,7 @@ static FlagTable optflag[] = {
     { "tail-calls", OPT_TAIL_CALLS },
     { "loop-basic", OPT_LOOP_BASIC },
     { "loop-reduce", OPT_PERFORM_LOOPREDUCE },
+    { "loop-rep", OPT_LOOP_REP },
     { "fcache", OPT_AUTO_FCACHE },
     { "inline-single", OPT_INLINE_SINGLEUSE },
     { "cse", OPT_PERFORM_CSE },
