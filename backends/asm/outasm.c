@@ -3597,7 +3597,13 @@ CompileMultipleAssign(IRList *irl, AST *lhs, AST *rhs)
             rhs = rhs->left;
         }
     }
-    while (rhs && rhs->kind == AST_SEQUENCE) {
+    // a cast may itself contain a sequence (e.g. the temporaries for the
+    // arguments of a 64 bit helper call), so alternate between the two
+    while (rhs && (rhs->kind == AST_SEQUENCE || rhs->kind == AST_CAST)) {
+        if (rhs->kind == AST_CAST) {
+            rhs = rhs->right;
+            continue;
+        }
         // OK, this is slightly tricky, we have to chase the sequence
         // down, compiling the parts, until we get to the final
         // function call
@@ -3609,9 +3615,6 @@ CompileMultipleAssign(IRList *irl, AST *lhs, AST *rhs)
         } else {
             rhs = NULL;
         }
-    }
-    while (rhs && rhs->kind == AST_CAST) {
-        rhs = rhs->right;
     }
     if (!rhs) {
         ERROR(lhs, "Unexpected end of multiple assignment list");
