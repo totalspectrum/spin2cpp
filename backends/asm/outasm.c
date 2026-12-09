@@ -3597,7 +3597,13 @@ CompileMultipleAssign(IRList *irl, AST *lhs, AST *rhs)
             rhs = rhs->left;
         }
     }
-    while (rhs && rhs->kind == AST_SEQUENCE) {
+    // a cast may itself contain a sequence (e.g. the temporaries for the
+    // arguments of a 64 bit helper call), so alternate between the two
+    while (rhs && (rhs->kind == AST_SEQUENCE || rhs->kind == AST_CAST)) {
+        if (rhs->kind == AST_CAST) {
+            rhs = rhs->right;
+            continue;
+        }
         // OK, this is slightly tricky, we have to chase the sequence
         // down, compiling the parts, until we get to the final
         // function call
@@ -3609,9 +3615,6 @@ CompileMultipleAssign(IRList *irl, AST *lhs, AST *rhs)
         } else {
             rhs = NULL;
         }
-    }
-    while (rhs && rhs->kind == AST_CAST) {
-        rhs = rhs->right;
     }
     if (!rhs) {
         ERROR(lhs, "Unexpected end of multiple assignment list");
@@ -5431,13 +5434,24 @@ static void CompileStatement(IRList *irl, IRList *cold_irl, AST *ast)
             retval = GetResultExpr(curfunc->resultexpr);
         }
         if (retval) {
-            // extract the return value if it's buried in a sequence
-            while (retval->kind == AST_SEQUENCE) {
-                if (retval->right) {
-                    CompileStatement(irl, cold_irl, retval->left);
+            // extract the return value if it's buried in a sequence,
+            // or in a cast that keeps the number of result words: the inner
+            // expression already has the representation of the cast type, and
+            // only the function call path below copies more than one word
+            for (;;) {
+                if (retval->kind == AST_SEQUENCE) {
+                    if (retval->right) {
+                        CompileStatement(irl, cold_irl, retval->left);
+                        retval = retval->right;
+                    } else {
+                        retval = retval->left;
+                    }
+                } else if (retval->kind == AST_CAST && retval->right
+                           && NumExprItemsOnStack(retval) > 1
+                           && NumExprItemsOnStack(retval->right) == NumExprItemsOnStack(retval)) {
                     retval = retval->right;
                 } else {
-                    retval = retval->left;
+                    break;
                 }
             }
             if (retval->kind == AST_FUNCCALL) {
