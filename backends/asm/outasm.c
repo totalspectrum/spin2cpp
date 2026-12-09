@@ -5434,13 +5434,24 @@ static void CompileStatement(IRList *irl, IRList *cold_irl, AST *ast)
             retval = GetResultExpr(curfunc->resultexpr);
         }
         if (retval) {
-            // extract the return value if it's buried in a sequence
-            while (retval->kind == AST_SEQUENCE) {
-                if (retval->right) {
-                    CompileStatement(irl, cold_irl, retval->left);
+            // extract the return value if it's buried in a sequence,
+            // or in a cast that keeps the number of result words: the inner
+            // expression already has the representation of the cast type, and
+            // only the function call path below copies more than one word
+            for (;;) {
+                if (retval->kind == AST_SEQUENCE) {
+                    if (retval->right) {
+                        CompileStatement(irl, cold_irl, retval->left);
+                        retval = retval->right;
+                    } else {
+                        retval = retval->left;
+                    }
+                } else if (retval->kind == AST_CAST && retval->right
+                           && NumExprItemsOnStack(retval) > 1
+                           && NumExprItemsOnStack(retval->right) == NumExprItemsOnStack(retval)) {
                     retval = retval->right;
                 } else {
-                    retval = retval->left;
+                    break;
                 }
             }
             if (retval->kind == AST_FUNCCALL) {
