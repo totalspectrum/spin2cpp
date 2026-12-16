@@ -4091,6 +4091,8 @@ FixupInitList(AST *type, AST *initval, bool unionInit)
     AST **astarr = 0;
     int curelem;
     AST *origtype = type;
+    AST **subarr = 0;      /* pending nested-designator sub-lists, per element */
+    AST **subtypes = 0;    /* element/sub-struct types for the sub-lists */
 
     if (!initval) {
         return initval;
@@ -4117,6 +4119,7 @@ FixupInitList(AST *type, AST *initval, bool unionInit)
            we need to convert this to { {1, 2, 3}, {4, 5, 6} }
         */
         if ( (IsArrayType(type) || IsClassType(type) ) && initval->left && initval->left->kind != AST_EXPRLIST
+                && initval->left->kind != AST_INITMODIFIER
                 && !(initval->left->kind == AST_STRINGPTR && IsArrayType(type)) ) {
             AST *rawlist = initval;
             AST *item;
@@ -4137,8 +4140,13 @@ FixupInitList(AST *type, AST *initval, bool unionInit)
             }
         }
         astarr = (AST **) calloc( numelems, sizeof(AST *) );
-        if (!astarr) {
+        subarr = (AST **) calloc( numelems, sizeof(AST *) );
+        subtypes = (AST **) calloc( numelems, sizeof(AST *) );
+        if (!astarr || !subarr || !subtypes) {
             ERROR(NULL, "out of memory");
+            free(astarr);
+            free(subarr);
+            free(subtypes);
             return 0;
         }
         curelem = 0;
@@ -4153,14 +4161,47 @@ FixupInitList(AST *type, AST *initval, bool unionInit)
                 if (!fixup || fixup->kind != AST_ARRAYREF) {
                     ERROR(fixup, "initialization designator for array is not an array element");
                     val->left = AstInteger(0);
-                } else if (fixup->left != NULL) {
-                    ERROR(fixup, "Internal error, cannot handle nested designators");
-                    val->left = AstInteger(0);
                 } else if (!IsConstExpr(fixup->right)) {
                     ERROR(fixup, "initialization designator for array is not constant");
                     val->left = AstInteger(0);
                 } else {
-                    curelem = EvalConstExpr(fixup->right);
+                    int idx = EvalConstExpr(fixup->right);
+                    if (idx < 0 || idx >= numelems) {
+                        WARNING(fixup, "array index %d is out of range in designator", idx);
+                        val->left = AstInteger(0);
+                        if (idx >= numelems) {
+                            /* keep later positional initializers being
+                               discarded as before */
+                            curelem = idx;
+                        }
+                        continue;
+                    }
+                    if (fixup->left != NULL) {
+                        /* nested designator such as [1].x or [2].t.y:
+                           save it for resolution after the main loop */
+                        if (!IsArrayType(type) && !IsClassType(type)) {
+                            ERROR(fixup, "cannot apply designator to non-aggregate array element");
+                            val->left = AstInteger(0);
+                            continue;
+                        }
+                        if (astarr[idx]) {
+                            /* an explicit value was already stored for this element;
+                               expand it into positional entries so the designator
+                               overrides just the designated part (C99: last wins) */
+                            AST *old = astarr[idx];
+                            AST *items = (old->left && old->left->kind == AST_EXPRLIST) ?
+                                old->left : old;
+                            subarr[idx] = AddToList(items, subarr[idx]);
+                            astarr[idx] = NULL;
+                        }
+                        subtypes[idx] = type;
+                        subarr[idx] = AddToList(subarr[idx],
+                            NewAST(AST_EXPRLIST,
+                                NewAST(AST_INITMODIFIER, fixup->left, newval), NULL));
+                        curelem = idx + 1;
+                        continue;
+                    }
+                    curelem = idx;
                     val->left = newval;
                 }
             }
@@ -4169,6 +4210,10 @@ FixupInitList(AST *type, AST *initval, bool unionInit)
                     // C99 says the last definition applies, so this probably isn't
                     // an error
                     WARNING(val, "Duplicate definition for element %d of array", curelem);
+                }
+                if (subarr[curelem]) {
+                    /* an explicit value overrides any pending nested designators */
+                    subarr[curelem] = NULL;
                 }
                 astarr[curelem] = val;
                 curelem++;
@@ -4188,8 +4233,13 @@ FixupInitList(AST *type, AST *initval, bool unionInit)
         }
         numelems = AggregateCount(type);
         astarr = (AST **) calloc( numelems, sizeof(AST *) );
-        if (!astarr) {
+        subarr = (AST **) calloc( numelems, sizeof(AST *) );
+        subtypes = (AST **) calloc( numelems, sizeof(AST *) );
+        if (!astarr || !subarr || !subtypes) {
             ERROR(NULL, "out of memory");
+            free(astarr);
+            free(subarr);
+            free(subtypes);
             return 0;
         }
         /* now pull out the initializers */
@@ -4206,15 +4256,50 @@ FixupInitList(AST *type, AST *initval, bool unionInit)
                 if (!fixup || fixup->kind != AST_METHODREF) {
                     ERROR(fixup, "initialization designator for struct is not a method reference");
                     newval = AstInteger(0);
-                } else if (fixup->left != NULL) {
-                    ERROR(fixup, "Internal error, cannot handle nested designators");
-                    newval = AstInteger(0);
                 } else {
                     methodname = fixup->right;
                     varlist = FindMethodInList(P->finalvarblock, methodname, &curelem);
                     if (!varlist) {
                         ERROR(fixup, "%s not found in struct", GetUserIdentifierName(fixup->right));
                         break;
+                    }
+                    if (fixup->left != NULL) {
+                        /* nested designator such as .t.x or .raw[0]:
+                           save it for resolution after the main loop */
+                        AST *subtype;
+                        if (is_union) {
+                            curelem = 0;    /* unions have a single slot */
+                        }
+                        if (curelem < 0 || curelem >= numelems) {
+                            /* structs with bitfields can make FindMethodInList
+                               and AggregateCount disagree; discard the item */
+                            WARNING(fixup, "field index %d is out of range in designator", curelem);
+                            newval = AstInteger(0);
+                        } else {
+                            subtype = ExprType(varlist->left);
+                            if (!IsArrayType(subtype) && !IsClassType(subtype)) {
+                                ERROR(fixup, "cannot apply designator to non-aggregate field");
+                                newval = AstInteger(0);
+                                continue;
+                            }
+                            if (astarr[curelem]) {
+                                /* an explicit value was already stored for this field;
+                                   expand it into positional entries so the designator
+                                   overrides just the designated part (C99: last wins) */
+                                AST *old = astarr[curelem];
+                                AST *items = (old->left && old->left->kind == AST_EXPRLIST) ?
+                                    old->left : old;
+                                subarr[curelem] = AddToList(items, subarr[curelem]);
+                                astarr[curelem] = NULL;
+                            }
+                            subtypes[curelem] = subtype;
+                            subarr[curelem] = AddToList(subarr[curelem],
+                                NewAST(AST_EXPRLIST,
+                                    NewAST(AST_INITMODIFIER, fixup->left, newval), NULL));
+                            curelem++;
+                            varlist = varlist->right;
+                            continue;
+                        }
                     }
                 }
                 val->left = newval;
@@ -4232,6 +4317,10 @@ FixupInitList(AST *type, AST *initval, bool unionInit)
                 val = NewAST(AST_ASSIGN_INIT, methodname, val);
             }
             if (curelem < numelems) {
+                if (subarr[curelem]) {
+                    /* an explicit value overrides any pending nested designators */
+                    subarr[curelem] = NULL;
+                }
                 astarr[curelem] = val;
                 curelem++;
                 varlist = varlist->right;
@@ -4245,6 +4334,19 @@ FixupInitList(AST *type, AST *initval, bool unionInit)
         return initval;
     }
 
+    /* resolve any pending nested designators (e.g. .t.x = 1.0) */
+    if (subarr) {
+        for (curelem = 0; curelem < numelems; curelem++) {
+            if (subarr[curelem]) {
+                AST *nested = FixupInitList(subtypes[curelem], subarr[curelem], unionInit);
+                if (nested) {
+                    astarr[curelem] = NewAST(AST_EXPRLIST, nested, NULL);
+                }
+                /* else: leave it NULL so the default fill below applies */
+            }
+        }
+    }
+
     for (curelem = 0; curelem < numelems; curelem++) {
         if (!astarr[curelem]) {
             astarr[curelem] = NewAST(AST_EXPRLIST, AstInteger(0), NULL);
@@ -4255,6 +4357,8 @@ FixupInitList(AST *type, AST *initval, bool unionInit)
         astarr[curelem]->right = astarr[curelem+1];
     }
     free(astarr);
+    free(subarr);
+    free(subtypes);
     return initval;
 }
 

@@ -28,18 +28,6 @@ The namespaces for types and variable names are not seperated as they should be,
 
 The `double` type is implemented as a 32 bit IEEE single precision float (the same as `float`). This doesn't meet the requirements in the C99 and later standards for the range available for double. At some point this will change.
 
-#### Designated initializers
-
-C99 designated initializers are supported only in their simplest form, that is, for only one level of initializer. So for example a statement like:
-```
-  struct point c = { .x = 1, .y = 2 };
-```
-will work, but a designated initializer for a sub structure field like:
-```
-  struct person p = { .address.streetnum = 10 };
-```
-will not work: the double levels of ".address.streetnum" will fail.
-
 #### Variable length arrays
 
 Variable length arrays are not supported. A work-around is to use the `__builtin_alloca()` function to allocate memory on the stack.

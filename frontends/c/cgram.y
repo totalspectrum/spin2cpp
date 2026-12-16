@@ -2208,8 +2208,14 @@ designator_list
             {
                 AST *upper = $1;
                 AST *lower = $2;
+                /* append the new designator to the end of the chain and
+                   keep the original head (designator nodes always start
+                   with ->left == NULL, so the walk is safe) */
+                while (upper->left) {
+                    upper = upper->left;
+                }
                 upper->left = lower;
-                $$ = upper;
+                $$ = $1;
             }
         ;
 
