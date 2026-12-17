@@ -3925,19 +3925,19 @@ BuildExprlistFromObject(AST *origexpr, AST *typ)
     int i;
     int n;
 
-    /* chase down any expression statements */
-    while (expr->kind == AST_STMTLIST || expr->kind == AST_SEQUENCE) {
-        if (expr->right) {
+    /* chase down any expression statements, and discard casts; a cast
+       may itself contain a sequence (e.g. temporaries set up for the
+       arguments of a 64 bit helper call), so alternate between the two */
+    while (expr && (expr->kind == AST_STMTLIST || expr->kind == AST_SEQUENCE
+                    || expr->kind == AST_CAST)) {
+        if (expr->kind == AST_CAST) {
+            exprptr = &expr->right;
+        } else if (expr->right) {
             exprptr = &expr->right;
         } else {
             exprptr = &expr->left;
         }
         expr = *exprptr;
-    }
-    /* discard casts */
-    while (expr && expr->kind == AST_CAST) {
-        exprptr = &expr->right;
-        expr = expr->right;
     }
     if (!expr || expr->kind == AST_EXPRLIST || expr->kind == AST_FUNCCALL) {
         /* already an expression list */
