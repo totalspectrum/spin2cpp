@@ -705,6 +705,16 @@ findLocalsAndDeclare(Function *func, AST *ast)
                 identlist = NULL;
             }
             if (ident->kind == AST_ASSIGN) {
+                // in C an array is initialized by a brace-enclosed list, or
+                // a character array by a string literal; any other single
+                // expression is refused here, before AddInitializers would
+                // take it for a list whose braces were elided
+                if (IsCLang(func->language) && IsArrayType(basetype) && ident->right
+                    && ident->right->kind != AST_EXPRLIST && ident->right->kind != AST_STRINGPTR)
+                {
+                    ERROR(ident->right, "invalid initializer for array: expected a brace-enclosed list");
+                    ident->right = NewAST(AST_EXPRLIST, AstInteger(0), NULL);
+                }
                 // check for x[] = {a, b, c} type initializers here
                 if (IsArrayType(basetype) && basetype->right == NULL) {
                     AST *tmp = FixupInitList(basetype, ident->right, false);

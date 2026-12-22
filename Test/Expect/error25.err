@@ -1,0 +1,4 @@
+error25.c:5: error: invalid initializer for array: expected a brace-enclosed list
+error25.c:10: error: invalid initializer for array: expected a brace-enclosed list
+error25.c:16: error: invalid initializer for array: expected a brace-enclosed list
+error25.c:21: error: invalid initializer for array: expected a brace-enclosed list
